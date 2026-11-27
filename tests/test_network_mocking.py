@@ -36,3 +36,45 @@ def test_mock_api_response(page):
     """)
 
     expect(page.locator("#user-name")).to_have_text("Mocked User")
+
+
+@pytest.mark.regression
+def test_continue_request(page):
+    intercepted_urls = []
+
+    def continue_request(route):
+        intercepted_urls.append(route.request.url)
+        route.continue_()
+
+    page.route("https://example.com/", continue_request)
+
+    response = page.goto("https://example.com/")
+
+    assert response is not None
+    assert response.ok
+    assert intercepted_urls == ["https://example.com/"]
+
+
+@pytest.mark.regression
+def test_abort_request(page):
+    page.route("**/api/user", lambda route: route.abort())
+
+    page.goto("https://example.com")
+
+    page.evaluate("""
+        async () => {
+            const element = document.createElement('div');
+            element.id = 'network-status';
+
+            try {
+                await fetch('/api/user');
+                element.textContent = 'Request succeeded';
+            } catch (error) {
+                element.textContent = 'Network error';
+            }
+
+            document.body.appendChild(element);
+        }
+    """)
+
+    expect(page.locator("#network-status")).to_have_text("Network error")
